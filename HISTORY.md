@@ -1,3 +1,7 @@
+0.4.31
+
+* fix `isomiR_sum` written as 0 in the stats log (`mirtop_stats.log`), which made MultiQC report 0% isomiRs
+
 0.4.29
 
 * Update handling of --database argument [#90](https://github.com/miRTop/mirtop/issues/90)
