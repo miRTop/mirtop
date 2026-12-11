@@ -462,6 +462,49 @@ class FunctionsTest(unittest.TestCase):
         stats._dump_log(df, version, None)
         print(df)
 
+    ##@attr(stats=True)
+    def test_stats_log_sums(self):
+        """testing that stats log keeps the real isomiR_sum (was 0)"""
+        import json
+        import tempfile
+        from mirtop.gff import stats
+        from mirtop import version
+        df = stats._calc_stats("data/examples/gff/correct_file.gff")
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = os.path.join(tmp, "mirtop_stats.log")
+            stats._dump_log(df, version, log_file)
+            with open(log_file) as inh:
+                metrics = json.load(inh)["metrics"]
+        for sample, m in metrics.items():
+            for prefix in ("isomiR", "ref_miRNA"):
+                expected = m["%s_count" % prefix] * m["%s_mean" % prefix]
+                if m["%s_sum" % prefix] != expected:
+                    raise ValueError("%s: %s_sum is %s, expected %s" % (
+                        sample, prefix, m["%s_sum" % prefix], expected))
+
+    ##@attr(stats=True)
+    def test_stats_missing_keys(self):
+        """testing that missing ref_miRNA/isomiR keys are 0 for all samples"""
+        from mirtop.gff import stats
+        lines = [["ref_miRNA", "s1", 10],
+                 ["isomiR", "s2", 5], ["iso_3p", "s2", 5]]
+        df = stats._summary(lines)
+        for sample in ("s1", "s2"):
+            for prefix in ("isomiR", "ref_miRNA"):
+                for suffix in ("sum", "count", "mean"):
+                    category = "%s_%s" % (prefix, suffix)
+                    rows = df[(df["sample"] == sample) &
+                              (df["category"] == category)]
+                    if len(rows) != 1:
+                        raise ValueError("%s: %d rows for %s" % (
+                            sample, len(rows), category))
+        s1 = df[df["sample"] == "s1"].set_index("category")["counts"]
+        s2 = df[df["sample"] == "s2"].set_index("category")["counts"]
+        if s1["isomiR_sum"] != 0 or s1["ref_miRNA_sum"] != 10:
+            raise ValueError("wrong sums for s1: %s" % s1.to_dict())
+        if s2["isomiR_sum"] != 5 or s2["ref_miRNA_sum"] != 0:
+            raise ValueError("wrong sums for s2: %s" % s2.to_dict())
+
     ##@attr(variant=True)
     def test_string_variant(self):
         """testing parsing string variants"""

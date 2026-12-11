@@ -103,19 +103,27 @@ def _classify(srna_type, attr, samples):
     return lines
 
 
-def _add_missing(df):
-    # ref_miRNA_mean
-    category = "ref_miRNA_mean"
-    if sum(df['category']==category) == 0:
-        df2 = pd.DataFrame({'category': category, 'sample': df['sample'].iat[0], 'counts': 0}, index=[0])
-        df = pd.concat([df, df2], ignore_index = True)
-    
-    category = "isomiR_sum"
-    if sum(df['category']==category) == 0:
-        df2 =  pd.DataFrame({'category': category, 'sample': df['sample'].iat[0], 'counts': 0}, index=[0])
-        df = pd.concat([df, df2], ignore_index = True)
-    
+def _add_missing(df, suffix):
+    """
+    Make sure every sample has the ref_miRNA and isomiR keys for this
+    table (sum, count or mean), so MultiQC finds them even if a sample
+    has no reference or no isomiR reads. Only add a row if the key is
+    really missing for that sample: adding a row that already exists
+    would overwrite the real value in the JSON log (_dump_log keeps
+    the last row per key).
+    """
+    missing = []
+    for sample in df['sample'].unique():
+        for prefix in ("ref_miRNA", "isomiR"):
+            category = "%s_%s" % (prefix, suffix)
+            found = (df['category'] == category) & (df['sample'] == sample)
+            if not found.any():
+                missing.append({'category': category, 'sample': sample,
+                                'counts': 0})
+    if missing:
+        df = pd.concat([df, pd.DataFrame(missing)], ignore_index=True)
     return df
+
 
 def _summary(lines):
     """
@@ -127,13 +135,13 @@ def _summary(lines):
     df.counts = df.counts.astype(int)
     df_sum = df.groupby(['category', 'sample'], as_index=False).sum()
     df_sum['category'] = ["%s_sum" % r for r in df_sum['category']]
-    df_sum = _add_missing(df_sum)
+    df_sum = _add_missing(df_sum, "sum")
     df_count = df.groupby(['category', 'sample'], as_index=False).count()
     df_count['category'] = ["%s_count" % r for r in df_count['category']]
-    df_count = _add_missing(df_count)
+    df_count = _add_missing(df_count, "count")
     df_mean = df.groupby(['category', 'sample'], as_index=False).mean()
     df_mean['category'] = ["%s_mean" % r for r in df_mean['category']]
-    df_mean = _add_missing(df_mean)
+    df_mean = _add_missing(df_mean, "mean")
     df = pd.concat([df_sum, df_count, df_mean])
     return df
 
